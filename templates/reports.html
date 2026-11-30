@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Reports · QueuExpress{% endblock %}
+
+{% block content %}
+<div class="staff-dashboard-wrapper">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div>
+      <h1 class="page-heading mb-1">Queue reports</h1>
+      <p class="staff-subtitle mb-0">Daily summary, service breakdown, and hourly traffic (Asia/Manila)</p>
+    </div>
+    <a href="{{ url_for('staff_dashboard') }}" class="btn btn-outline-secondary btn-sm">
+      &larr; Back to Manage queue
+    </a>
+  </div>
+
+  <!-- Table 1: Last 7 Days -->
+  <section class="mt-4">
+    <div class="table-responsive bg-white rounded-3 shadow-sm p-3">
+      <table class="table table-hover align-middle caption-top mb-0">
+        <caption class="fw-semibold text-dark">Last 7 days summary</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Joined</th>
+            <th scope="col">Served</th>
+            <th scope="col">No-show</th>
+            <th scope="col">Left</th>
+            <th scope="col">Served %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in days %}
+            <tr>
+              <td>{{ d.day }}</td>
+              <td>{{ d.joined }}</td>
+              <td>{{ d.served }}</td>
+              <td>{{ d.no_show }}</td>
+              <td>{{ d.left_queue }}</td>
+              <td>{{ d.served_pct if d.served_pct is not none else '0.0' }}%</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="6" class="text-center text-muted py-4">
+                No tickets recorded in the last 7 days yet.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Table 2: Today by Service -->
+  <section class="mt-4">
+    <div class="table-responsive bg-white rounded-3 shadow-sm p-3">
+      <table class="table table-hover align-middle caption-top mb-0">
+        <caption class="fw-semibold text-dark">Today by service</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">Tickets</th>
+            <th scope="col">Average wait</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in services %}
+            <tr>
+              <td>{{ s.name }}</td>
+              <td>{{ s.tickets }}</td>
+              <td>
+                {% if s.avg_wait is not none %}
+                  {{ (s.avg_wait.total_seconds() // 60)|int }} min
+                {% else %}
+                  &mdash;
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="3" class="text-center text-muted py-4">
+                No services configured yet.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Table 3: Hourly Peak Traffic Today (Staff Persona Report) -->
+  <section class="mt-4 mb-5">
+    <div class="table-responsive bg-white rounded-3 shadow-sm p-3">
+      <table class="table table-hover align-middle caption-top mb-0">
+        <caption class="fw-semibold text-dark">Hourly arrivals today</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Hour of day</th>
+            <th scope="col">Tickets joined</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in hourly %}
+            <tr>
+              <td>{{ "%02d:00"|format(h.hour_of_day) }} &ndash; {{ "%02d:59"|format(h.hour_of_day) }}</td>
+              <td>{{ h.tickets }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="2" class="text-center text-muted py-4">
+                No tickets joined today yet.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -13,8 +13,9 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from queries import waiting_list
+from queries import waiting_list, daily_summary, services_today, queue_position, hourly_today
 from models import Service, Ticket, User, db
+
 
 load_dotenv()
 
@@ -322,7 +323,6 @@ def service_delete(service_id):
     flash(f'Service "{s.name}" deleted.', "warning")
     return redirect(url_for("services_list"))
 
-
 # 8b. My place Route
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
@@ -373,3 +373,12 @@ def leave(ticket_id):
         return redirect(url_for("join_form"))
     flash("That ticket is no longer in the queue.", "warning")
     return redirect(url_for("ticket", ticket_id=ticket_id))
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        hourly=hourly_today(),
+    )
