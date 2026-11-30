@@ -210,7 +210,6 @@ def staff_dashboard():
         "staff.html", queue=queue, services=all_services(), selected=service_id
     )
 
-
 # 9a. Call Next Button
 @app.post("/staff/call-next")
 def staff_call_next():
@@ -328,14 +327,7 @@ def service_delete(service_id):
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead_tickets = db.session.scalars(
-        db.select(Ticket)
-        .where(
-            Ticket.status == "waiting",
-            Ticket.id < t.id,
-        )
-        .order_by(Ticket.id)
-    ).all()
+    position, in_line = queue_position(t.id)
     now_serving = db.session.scalar(
         db.select(Ticket)
         .filter_by(status="called")
@@ -345,16 +337,18 @@ def ticket(ticket_id):
         "ticket.html",
         ticket=t,
         service=t.service,
-        ahead=len(ahead_tickets),
-        ahead_tickets=ahead_tickets,
+        position=position,
+        in_line=in_line,
         now_serving=now_serving,
         active_ticket_id=t.id,
     )
-    
+
+
 # 8b. My place JSON Route
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(t.id)
     now_serving = db.session.scalar(
         db.select(Ticket)
         .filter_by(status="called")
@@ -362,7 +356,8 @@ def ticket_status(ticket_id):
     )
     return {
         "status": t.status,
-        "ahead": people_ahead(t),
+        "position": position,
+        "in_line": in_line,
         "now_serving": f"A-{now_serving.id:03d}" if now_serving else None,
     }
 # 9b. Soft Delete: Leaving the Queue

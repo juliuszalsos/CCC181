@@ -59,7 +59,8 @@
         <p class="ticket-service-name">{{ service.name }}</p>
       </div>
 
-      <!-- Metrics Split: Approximate Wait & People Ahead -->
+      <!-- Metrics Split: Approximate Wait & Position in Line -->
+      {% set ahead = (position - 1) if position else 0 %}
       <div id="ahead-block" class="ticket-metrics-row" {% if ticket.status != 'waiting' %}hidden{% endif %}>
         <div class="metric-block">
           <p class="metric-primary">
@@ -69,20 +70,23 @@
         </div>
 
         <div class="metric-block">
-          <p class="eyebrow-label">PEOPLE AHEAD OF YOU</p>
-          <p class="metric-highlight-blue" id="ahead-number">{{ ahead }}</p>
+          <p class="eyebrow-label">POSITION IN LINE</p>
+          <p class="metric-highlight-blue" id="position-display">
+            {% if position and in_line %}
+              {{ position }} of {{ in_line }}
+            {% else %}
+              &mdash;
+            {% endif %}
+          </p>
         </div>
       </div>
 
-      <!-- Ahead-of-You Ticket List -->
+      <!-- Live Queue Place Box -->
       <div class="ahead-list-box" id="ahead-list-box" {% if ticket.status != 'waiting' %}hidden{% endif %}>
-        {% if ahead_tickets is defined and ahead_tickets %}
-          Ahead of you:
-          {% for t in ahead_tickets -%}
-            {{ "A-%03d"|format(t.id) }}{{ ", " if not loop.last else "" }}
-          {%- endfor %}
-        {% elif ahead > 0 %}
-          {{ ahead }} {{ "person" if ahead == 1 else "people" }} ahead of you in {{ service.name }}.
+        {% if position == 1 %}
+          You're next! ({{ position }} of {{ in_line }} in {{ service.name }})
+        {% elif position and in_line %}
+          You are number {{ position }} of {{ in_line }} in {{ service.name }}.
         {% else %}
           Ahead of you: None (you are next in line)
         {% endif %}
@@ -158,6 +162,7 @@
 <script>
   const statusUrl = "{{ url_for('ticket_status', ticket_id=ticket.id) }}";
   const avgMinutes = {{ service.avg_minutes }};
+  const serviceName = {{ service.name|tojson }};
   const counterNumber = "{{ counter_number or '3' }}";
 
   function updateLastChecked() {
@@ -199,9 +204,13 @@
           : "<span>You left the queue.</span>";
       }
 
-      if (data.ahead !== undefined) {
-        document.getElementById("ahead-number").textContent = data.ahead;
-        document.getElementById("wait-minutes").textContent = data.ahead * avgMinutes;
+      if (data.position && data.in_line) {
+        const ahead = Math.max(0, data.position - 1);
+        document.getElementById("position-display").textContent = `${data.position} of ${data.in_line}`;
+        document.getElementById("wait-minutes").textContent = ahead * avgMinutes;
+        aheadListBox.textContent = data.position === 1
+          ? `You're next! (${data.position} of ${data.in_line} in ${serviceName})`
+          : `You are number ${data.position} of ${data.in_line} in ${serviceName}.`;
       }
 
       if (data.now_serving) {
