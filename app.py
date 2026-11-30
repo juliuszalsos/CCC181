@@ -13,7 +13,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-
+from queries import waiting_list
 from models import Service, Ticket, User, db
 
 load_dotenv()
@@ -205,14 +205,7 @@ def staff_redirect():
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    stmt = (
-        db.select(Ticket)
-        .where(Ticket.status.in_(["waiting", "called"]))
-        .order_by(Ticket.created_at)
-    )
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    queue = db.session.scalars(stmt).all()
+    queue = waiting_list(service_id)
     return render_template(
         "staff.html", queue=queue, services=all_services(), selected=service_id
     )
