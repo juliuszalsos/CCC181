@@ -14,11 +14,12 @@
 | FR-04 | Staff can filter the queue list by a specific service. | Must | **Yes** | Built (Week 3) |
 | FR-05 | Staff can call the next waiting applicant in line. | Must | **Yes** | Built (Week 3) |
 | FR-06 | Staff can mark an applicant as served or as a no-show to update their status in the queue. | Must | **Yes** | Built (Week 3) |
-| FR-07 | Staff can deactivate or reactivate a service to control public availability. | Must | **Yes** | Later |
-| FR-08 ★ | A senior citizen, PWD, or pregnant applicant can select a priority lane when joining the queue. | Should | **Yes** | Later |
+| FR-07 | Staff can deactivate or reactivate a service to control public availability. | Must | **Yes** | This Week|
+| FR-08 ★ | A senior citizen, PWD, or pregnant applicant can select a priority lane when joining the queue. | Should | **Yes** | This Week |
 | FR-09 | A staff member can save high-contrast and enlarged font display settings to their account profile to reduce desk eye strain. | Could | **Yes** | Later |
-| FR-10 ★ | A citizen can specify the number of document copies requested (1 to 5 copies) when joining the queue for civil registry services. | Should | **Yes** | Later |
+| FR-10 ★ | A citizen can specify the number of document copies requested (1 to 5 copies) when joining the queue for civil registry services. | Should | **Yes** | This Week |
 | FR-11 ★ | A staff member can attach a missing requirement remark (e.g., "Missing valid ID") when marking a ticket as no-show. | Should | **Yes** | Later |
+| FR-12 | Staff can view daily queue summaries, per-service ticket counts and average wait times, and service performance breakdowns on a Reports page. | Must | **Yes** | This week |
 
 | ID | Requirement | Category | Priority |
 |----|-------------| ---------- | ----------- |
