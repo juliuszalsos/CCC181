@@ -1,4 +1,4 @@
-"""QueuExpress: a queue tracker for the PSA Iligan City office.
+"""QueuExpress: a queue tracker for the PSA - Iligan City Office.
 
 Run it with:
     flask --app app run --debug
@@ -37,17 +37,16 @@ def local_time(value):
 
 
 def people_ahead(t):
-    """Count tickets still waiting for the same service that joined before t."""
+    """Count all tickets still waiting in the queue that joined before t."""
     stmt = (
         db.select(func.count())
         .select_from(Ticket)
         .where(
-            Ticket.service_id == t.service_id,
             Ticket.status == "waiting",
-            Ticket.created_at < t.created_at,
+            Ticket.id < t.id,
         )
     )
-    return db.session.scalar(stmt)
+    return db.session.scalar(stmt) or 0
 
 
 ACTIVE_STATUSES = ("waiting", "called")
@@ -77,10 +76,14 @@ def my_place():
 
 @app.post("/my-place")
 def find_ticket():
-    raw = request.form.get("number", "").strip().lstrip("#")
+    raw = request.form.get("number", "").strip().upper().lstrip("#")
+    if raw.startswith("A-"):
+        raw = raw[2:]
+    elif raw.startswith("A"):
+        raw = raw[1:]
+
     t = db.session.get(Ticket, int(raw)) if raw.isdigit() else None
     if t is None:
-        flash("Please fix the highlighted field.", "danger")
         return (
             render_template(
                 "find.html",
@@ -124,12 +127,11 @@ def index():
         mine=mine,
         my_ahead=my_ahead,
     )
-
+    
 
 @app.get("/join")
 def join_form():
-    return render_template("join.html", services=active_services(), form={})
-
+    return render_template("join.html", services=active_services(), form={}, errors={})
 
 @app.post("/join")
 def join():
@@ -333,54 +335,53 @@ def service_delete(service_id):
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    return render_template(
-        "ticket.html", ticket=t, service=t.service, ahead=people_ahead(t)
+    ahead_tickets = db.session.scalars(
+        db.select(Ticket)
+        .where(
+            Ticket.status == "waiting",
+            Ticket.id < t.id,
+        )
+        .order_by(Ticket.id)
+    ).all()
+    now_serving = db.session.scalar(
+        db.select(Ticket)
+        .filter_by(status="called")
+        .order_by(Ticket.called_at.desc(), Ticket.id.desc())
     )
-
-
+    return render_template(
+        "ticket.html",
+        ticket=t,
+        service=t.service,
+        ahead=len(ahead_tickets),
+        ahead_tickets=ahead_tickets,
+        now_serving=now_serving,
+        active_ticket_id=t.id,
+    )
+    
 # 8b. My place JSON Route
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    return {"status": t.status, "ahead": people_ahead(t)}
-
-
+    now_serving = db.session.scalar(
+        db.select(Ticket)
+        .filter_by(status="called")
+        .order_by(Ticket.called_at.desc(), Ticket.id.desc())
+    )
+    return {
+        "status": t.status,
+        "ahead": people_ahead(t),
+        "now_serving": f"A-{now_serving.id:03d}" if now_serving else None,
+    }
 # 9b. Soft Delete: Leaving the Queue
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    if t.status == "waiting":
+    if t.status in ("waiting", "called"):
         t.status = "left"
         db.session.commit()
         if session.get("ticket_id") == ticket_id:
             session.pop("ticket_id")
         flash("You left the queue.", "info")
-        return redirect(url_for("index"))
+        return redirect(url_for("join_form"))
     flash("That ticket is no longer in the queue.", "warning")
     return redirect(url_for("ticket", ticket_id=ticket_id))
-
-
-@app.route("/hello")
-def hello():
-    return "Hello, QueuExpress!"
-
-
-@app.cli.command("seed")
-def seed():
-    """Add the starting services if they are not there yet."""
-    starting = [
-        ("Birth certificate", 10),
-        ("Marriage certificate", 10),
-        ("Death certificate", 10),
-        ("PhilSys National ID", 15),
-    ]
-    for name, minutes in starting:
-        exists = db.session.scalar(db.select(Service).filter_by(name=name))
-        if exists is None:
-            db.session.add(Service(name=name, avg_minutes=minutes))
-    db.session.commit()
-    print("Services are ready.")
-
-
-if __name__ == "__main__":
-    app.run(debug=True)

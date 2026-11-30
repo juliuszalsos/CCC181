@@ -7,142 +7,131 @@
 {% set called = queue | selectattr('status', 'equalto', 'called') | list %}
 {% set waiting = queue | selectattr('status', 'equalto', 'waiting') | list %}
 
-<h1 class="display-6 fw-bold mb-1">Manage queue</h1>
-<p class="fs-5 mb-4">Staff dashboard · Counter 3</p>
+<div class="staff-dashboard-wrapper">
+  <h1 class="page-heading">Manage queue</h1>
+  <p class="staff-subtitle">Staff dashboard &middot; Counter {{ counter_number or '3' }}</p>
 
-<form method="get" action="{{ url_for('staff_dashboard') }}" class="mb-4">
-  <label for="service_id" class="form-label fs-5 fw-semibold">Filter by service</label>
-  <div class="d-flex gap-2">
-    <select id="service_id" name="service_id" class="form-select form-select-lg">
-      <option value="">All services</option>
-      {% for s in services %}
-        <option value="{{ s.id }}" {% if selected == s.id %}selected{% endif %}>
-          {{ s.name }}
-        </option>
-      {% endfor %}
-    </select>
-    <button type="submit" class="btn btn-outline-primary btn-lg">Apply</button>
-  </div>
-</form>
+  <!-- Filter by service (auto-submits on change per FR-04 / NFR-01) -->
+  <form method="get" action="{{ url_for('staff_dashboard') }}" class="staff-filter-form">
+    <label for="service_id" class="staff-filter-label">Filter by service</label>
+    <div class="staff-filter-row">
+      <select id="service_id" name="service_id" class="staff-filter-select" onchange="this.form.submit()">
+        <option value="">All services</option>
+        {% for s in services %}
+          <option value="{{ s.id }}" {% if selected == s.id %}selected{% endif %}>
+            {{ s.name }}
+          </option>
+        {% endfor %}
+      </select>
+      <noscript>
+        <button type="submit" class="btn-outline-primary">Apply</button>
+      </noscript>
+    </div>
+  </form>
 
-<div class="row g-4 mb-4">
-  <!-- Call next -->
-  <div class="col-12 col-lg-5">
-    <div class="card h-100 border-0 bg-primary-subtle">
-      <div class="card-body p-4">
-        <h2 class="h5">Next waiting ticket</h2>
-        {% if next_ticket %}
-          <p class="display-4 fw-bold mb-3">#{{ next_ticket.id }}</p>
-          <form method="post" action="{{ url_for('staff_call_next') }}">
+  <!-- Primary Action Cards Split -->
+  <div class="staff-cards-grid">
+    <!-- Left Card: Next Waiting Ticket -->
+    <section class="staff-card staff-card--next" aria-label="Next waiting ticket">
+      <p class="staff-eyebrow">NEXT WAITING TICKET</p>
+      {% if next_ticket %}
+        <div class="staff-hero-code">{{ "A-%03d"|format(next_ticket.id) }}</div>
+        <form method="post" action="{{ url_for('staff_call_next') }}">
+          <input type="hidden" name="service_id" value="{{ selected or '' }}">
+          <button type="submit" class="btn-staff-call">
+            Call next &middot; {{ "A-%03d"|format(next_ticket.id) }}
+          </button>
+        </form>
+        <p class="staff-card-hint">Calls the first waiting applicant.</p>
+      {% else %}
+        <div class="staff-hero-code staff-hero-code--empty">&mdash;</div>
+        <p class="staff-empty-msg">No one is waiting right now.</p>
+      {% endif %}
+    </section>
+
+    <!-- Right Card: Current Called Ticket -->
+    <section class="staff-card staff-card--current" aria-label="Current called ticket">
+      <p class="staff-eyebrow">CURRENT CALLED TICKET &middot; COUNTER {{ counter_number or '3' }}</p>
+      {% if current %}
+        <div class="staff-called-header">
+          <span class="staff-hero-code">{{ "A-%03d"|format(current.id) }}</span>
+          <span class="status-pill status-pill--called-soft">Called</span>
+        </div>
+
+        <div class="staff-decision-grid">
+          <form method="post" action="{{ url_for('staff_action', ticket_id=current.id, action='serve') }}">
             <input type="hidden" name="service_id" value="{{ selected or '' }}">
-            <button type="submit" class="btn btn-primary btn-lg w-100 py-3 fs-5">
-              Call next · #{{ next_ticket.id }}
+            <button type="submit" class="btn-staff-serve"
+                    aria-label="Mark ticket {{ 'A-%03d'|format(current.id) }} as served">
+              Serve
             </button>
           </form>
-          <p class="mt-2 mb-0">Calls the first waiting applicant.</p>
-        {% else %}
-          <p class="fs-5 mb-0">No one is waiting right now. Nice work!</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
 
-  <!-- Current called ticket: Serve / No-show -->
-  <div class="col-12 col-lg-7">
-    <div class="card h-100">
-      <div class="card-body p-4">
-        <h2 class="h5">Current called ticket · Counter 3</h2>
-        {% if current %}
-          <p class="display-4 fw-bold mb-3">
-            #{{ current.id }}
-            <span class="badge text-bg-primary fs-6 align-middle">Called</span>
-          </p>
-          <div class="row g-4">
-            <div class="col-12 col-sm-6">
-              <form method="post" action="{{ url_for('staff_action', ticket_id=current.id, action='serve') }}">
-                <input type="hidden" name="service_id" value="{{ selected or '' }}">
-                <button type="submit" class="btn btn-success btn-lg w-100 py-3 fs-5"
-                        aria-label="Mark ticket {{ current.id }} as served">Serve</button>
-              </form>
-            </div>
-            <div class="col-12 col-sm-6">
-              <form method="post" action="{{ url_for('staff_action', ticket_id=current.id, action='no-show') }}">
-                <input type="hidden" name="service_id" value="{{ selected or '' }}">
-                <button type="submit" class="btn btn-outline-danger btn-lg w-100 py-3 fs-5 border-2"
-                        aria-label="Mark ticket {{ current.id }} as no-show">No-show</button>
-              </form>
-            </div>
-          </div>
-          <p class="mt-3 mb-0">
-            Serve completes #{{ current.id }}. No-show means called but did not arrive.
-            Both leave the active list; records are kept.
-          </p>
-        {% else %}
-          <p class="fs-5 mb-0">No ticket is being called. Press Call next to start.</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
+          <form method="post" action="{{ url_for('staff_action', ticket_id=current.id, action='no-show') }}">
+            <input type="hidden" name="service_id" value="{{ selected or '' }}">
+            <button type="submit" class="btn-staff-noshow"
+                    aria-label="Mark ticket {{ 'A-%03d'|format(current.id) }} as no-show">
+              No-show
+            </button>
+          </form>
+        </div>
 
-<!-- Active tickets -->
-<h2 class="h3 mb-1">Active tickets</h2>
-<p class="fs-5 text-body-secondary mb-3">
-  {{ queue|length }} active · {{ called|length }} called · {{ waiting|length }} waiting
-</p>
-
-<!-- Tablet and desktop: table -->
-<div class="table-responsive d-none d-md-block">
-  <table class="table align-middle fs-5">
-    <thead>
-      <tr>
-        <th scope="col">Ticket</th>
-        <th scope="col">Name</th>
-        <th scope="col">Service</th>
-        <th scope="col">Status</th>
-        <th scope="col">Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for t in queue %}
-        <tr>
-          <th scope="row" class="py-3 fs-4">#{{ t.id }}</th>
-          <td class="py-3">{{ t.user.name }}</td>
-          <td class="py-3">{{ t.service.name }}</td>
-          <td class="py-3">
-            {% if t.status == 'called' %}
-              <span class="badge text-bg-primary">Called</span>
-            {% else %}
-              <span class="badge text-bg-warning">Waiting</span>
-            {% endif %}
-          </td>
-          <td class="py-3">
-            {% if t.status == 'called' %}
-              <div class="d-flex gap-3">
-                <form method="post" action="{{ url_for('staff_action', ticket_id=t.id, action='serve') }}">
-                  <input type="hidden" name="service_id" value="{{ selected or '' }}">
-                  <button type="submit" class="btn btn-success"
-                          aria-label="Mark ticket {{ t.id }} as served">Serve</button>
-                </form>
-                <form method="post" action="{{ url_for('staff_action', ticket_id=t.id, action='no-show') }}">
-                  <input type="hidden" name="service_id" value="{{ selected or '' }}">
-                  <button type="submit" class="btn btn-outline-danger border-2"
-                          aria-label="Mark ticket {{ t.id }} as no-show">No-show</button>
-                </form>
-              </div>
-            {% elif next_ticket and t.id == next_ticket.id %}
-              <strong>Next to call</strong>
-            {% else %}
-              &mdash;
-            {% endif %}
-          </td>
-        </tr>
+        <p class="staff-card-hint">
+          Serve completes {{ "A-%03d"|format(current.id) }}. No-show means called but did not arrive. Both leave the active list; records are retained.
+        </p>
       {% else %}
+        <p class="staff-empty-msg">No ticket is being called. Press Call next to start.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Active Tickets Section -->
+  <div class="staff-active-header">
+    <h2 class="staff-section-title">Active tickets</h2>
+    <p class="staff-active-counts">
+      {{ queue|length }} active &middot; {{ called|length }} called &middot; {{ waiting|length }} waiting
+    </p>
+  </div>
+
+  <div class="staff-table-card">
+    <table class="staff-tickets-table">
+      <thead>
         <tr>
-          <td colspan="5" class="py-4 text-center">No one is waiting. The queue is clear.</td>
+          <th scope="col">TICKET</th>
+          <th scope="col">SERVICE</th>
+          <th scope="col">STATUS</th>
+          <th scope="col">DETAILS</th>
         </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {% for t in queue %}
+          <tr>
+            <td class="col-ticket-code">{{ "A-%03d"|format(t.id) }}</td>
+            <td class="col-service-name">{{ t.service.name }}</td>
+            <td class="col-status">
+              {% if t.status == 'called' %}
+                <span class="status-pill status-pill--called-soft">Called</span>
+              {% else %}
+                <span class="status-pill status-pill--waiting">Waiting</span>
+              {% endif %}
+            </td>
+            <td class="col-details">
+              {% if t.status == 'called' %}
+                Counter {{ counter_number or '3' }}
+              {% elif next_ticket and t.id == next_ticket.id %}
+                Next to call
+              {% else %}
+                &mdash;
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="4" class="staff-table-empty">No one is waiting. The queue is clear.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}
