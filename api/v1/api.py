@@ -54,7 +54,8 @@ def ticket_json(t):
         "created_at": t.created_at.isoformat(),
         "called_at": t.called_at.isoformat() if t.called_at else None,
     }
-    
+
+
 @api.get("/services")
 def list_services():
     stmt = db.select(Service).filter_by(active=True).order_by(Service.name)
@@ -77,11 +78,89 @@ def list_tickets():
         base = base.filter_by(service_id=service_id)
     total = db.session.scalar(db.select(func.count()).select_from(base.subquery()))
     items = db.session.scalars(
-        base.order_by(Ticket.created_at, Ticket.id).limit(limit).offset(offset)).all()
-    return {"items": [ticket_json(t) for t in items],
-            "total": total, "limit": limit, "offset": offset}
+        base.order_by(Ticket.created_at, Ticket.id).limit(limit).offset(offset)
+    ).all()
+    return {
+        "items": [ticket_json(t) for t in items],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @api.get("/tickets/<int:ticket_id>")
 def get_ticket(ticket_id):
     return ticket_json(db.get_or_404(Ticket, ticket_id))
+
+
+def validate_ticket(data):
+    errors = {}
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        errors["name"] = "Required, up to 80 characters."
+    email = data.get("email")
+    if not isinstance(email, str) or "@" not in email or len(email.strip()) > 120:
+        errors["email"] = "Enter a valid email address."
+    sid = data.get("service_id")
+    if not isinstance(sid, int) or isinstance(sid, bool):
+        errors["service_id"] = "Required integer."
+    else:
+        s = db.session.get(Service, sid)
+        if s is None or not s.active:
+            errors["service_id"] = "No such service."
+    return errors
+
+
+@api.post("/tickets")
+def create_ticket():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return problem(400, "Body must be a JSON object.")
+    errors = validate_ticket(data)
+    if errors:
+        return problem(422, "Invalid ticket.", errors)
+    email = data["email"].strip().lower()
+    user = db.session.scalar(db.select(User).filter_by(email=email))
+    if user is None:
+        user = User(name=data["name"].strip(), email=email)
+    t = Ticket(user=user, service_id=data["service_id"])
+    db.session.add(t)
+    db.session.commit()
+    return ticket_json(t), 201, {"Location": url_for("api.get_ticket", ticket_id=t.id)}
+
+
+NEXT = {"waiting": {"called", "left"},
+        "called": {"served", "no-show", "waiting"}}
+
+
+@api.patch("/tickets/<int:ticket_id>")
+def update_ticket(ticket_id):
+    t = db.get_or_404(Ticket, ticket_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or "status" not in data:
+        return problem(422, "Invalid change.", {"status": "Required."})
+    new = data["status"]
+    if new not in STATUSES:
+        return problem(422, "Invalid change.", {"status": f"Must be one of {sorted(STATUSES)}."})
+    if new not in NEXT.get(t.status, set()):
+        return problem(409, f"Cannot go from {t.status} to {new}.")
+    t.status = new
+    if new == "called":
+        t.called_at = func.now()
+    db.session.commit()
+    return ticket_json(t)
+
+@api.delete("/tickets/<int:ticket_id>")
+def delete_ticket(ticket_id):
+    db.session.delete(db.get_or_404(Ticket, ticket_id))
+    db.session.commit()
+    return "", 204
+
+
+@api.post("/services/<int:service_id>/call-next")
+def api_call_next(service_id):
+    db.get_or_404(Service, service_id)
+    t = call_next(service_id)
+    if t is None:
+        return problem(409, "No one is waiting for this service.")
+    return ticket_json(t)
