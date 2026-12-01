@@ -13,7 +13,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from queries import waiting_list, daily_summary, services_today, queue_position, hourly_today
+from queries import call_next as call_next_ticket, daily_summary, hourly_today, queue_position, services_today, waiting_list
 from models import Service, Ticket, User, db
 
 
@@ -213,29 +213,14 @@ def staff_dashboard():
 
 # 9a. Call Next Button
 @app.post("/staff/call-next")
-def staff_call_next():
+def call_next():
     service_id = request.form.get("service_id", type=int)
-    stmt = (
-        db.select(Ticket)
-        .filter_by(status="waiting")
-        .order_by(Ticket.created_at)
-        .limit(1)
-    )
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    next_ticket = db.session.scalar(stmt)
-
-    if next_ticket:
-        next_ticket.status = "called"
-        next_ticket.called_at = func.now()
-        db.session.commit()
-        flash(
-            f"Ticket #{next_ticket.id} called. Send them to Counter {STAFF_COUNTER}.",
-            "success",
-        )
+    t = call_next_ticket(service_id) if service_id else None
+    if t is None:
+        flash("No one is waiting for that service.", "info")
     else:
-        flash("No one is waiting.", "info")
-    return staff_redirect()
+        flash(f"Ticket #{t.id} called. Send them to Counter {STAFF_COUNTER}.", "success")
+    return redirect(url_for("staff_dashboard", service_id=service_id))
 
 
 # 9a. Staff Ticket Status Action

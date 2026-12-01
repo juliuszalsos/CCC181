@@ -43,13 +43,26 @@
       <p class="staff-eyebrow">NEXT WAITING TICKET</p>
       {% if next_ticket %}
         <div class="staff-hero-code">{{ "A-%03d"|format(next_ticket.id) }}</div>
-        <form method="post" action="{{ url_for('staff_call_next') }}">
-          <input type="hidden" name="service_id" value="{{ selected or '' }}">
-          <button type="submit" class="btn-staff-call">
-            Call next &middot; {{ "A-%03d"|format(next_ticket.id) }}
-          </button>
-        </form>
-        <p class="staff-card-hint">Calls the first waiting applicant.</p>
+        {% if selected %}
+          <form method="post" action="{{ url_for('staff_call_next') }}">
+            <input type="hidden" name="service_id" value="{{ selected }}">
+            <button type="submit" class="btn-staff-call">
+              Call next &middot; {{ "A-%03d"|format(next_ticket.id) }}
+            </button>
+          </form>
+        {% else %}
+          <div class="d-flex flex-column gap-2 mt-2">
+            {% for s in services if s.active %}
+              <form method="post" action="{{ url_for('staff_call_next') }}">
+                <input type="hidden" name="service_id" value="{{ s.id }}">
+                <button type="submit" class="btn-staff-call w-100">
+                  Call next &middot; {{ s.name }}
+                </button>
+              </form>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <p class="staff-card-hint">Calls the first waiting applicant for the chosen service.</p>
       {% else %}
         <div class="staff-hero-code staff-hero-code--empty">&mdash;</div>
         <p class="staff-empty-msg">No one is waiting right now.</p>
@@ -114,7 +127,7 @@
         {% for t in queue %}
           <tr>
             <td class="col-ticket-code">{{ "A-%03d"|format(t.id) }}</td>
-            <td class="col-service-name">{{ t.service}}</td>
+            <td class="col-service-name">{{ t.service }}</td>
             <td class="col-status">
               {% if t.status == 'called' %}
                 <span class="status-pill status-pill--called-soft">Called</span>
