@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 db = SQLAlchemy()
@@ -42,7 +42,7 @@ class Ticket(db.Model):
     __tablename__ = "tickets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(20), default="waiting", server_default="waiting")
     is_priority: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # FR-08 Priority lane
@@ -55,12 +55,16 @@ class Ticket(db.Model):
     service: Mapped["Service"] = relationship(back_populates="tickets")
 
     __table_args__ = (
-        CheckConstraint(
-            "status IN ('waiting', 'called', 'served', 'no-show', 'left', 'cancelled')",
-            name="ck_tickets_status",
-        ),
-        CheckConstraint(
-            "copies_requested BETWEEN 1 AND 5",
-            name="ck_tickets_copies_requested",
-        ),
-    )
+    CheckConstraint("copies_requested >= 1 AND copies_requested <= 5", name="ck_tickets_copies_requested"),
+    CheckConstraint(
+        "status IN ('waiting', 'called', 'served', 'no-show', 'left', 'cancelled')",
+        name="ck_tickets_status",
+    ),
+    Index(
+        "ix_tickets_waiting",
+        "service_id",
+        "created_at",
+        postgresql_where=text("status = 'waiting'"),
+    ),
+    Index("ix_tickets_created_at", "created_at"),
+)
