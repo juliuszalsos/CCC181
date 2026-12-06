@@ -127,7 +127,7 @@
         {% for t in queue %}
           <tr>
             <td class="col-ticket-code">{{ "A-%03d"|format(t.id) }}</td>
-            <td class="col-service-name">{{ t.service }}</td>
+            <td class="col-service-name">{{ t.service.name }}</td>
             <td class="col-status">
               {% if t.status == 'called' %}
                 <span class="status-pill status-pill--called-soft">Called</span>

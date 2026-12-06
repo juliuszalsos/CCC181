@@ -116,4 +116,41 @@
     </div>
   </section>
 </div>
+
+<!-- Table 4: Weekly Service Persona Report (Supervisor / Counter Lead) -->
+  <section class="mt-4 mb-5">
+    <div class="table-responsive bg-white rounded-3 shadow-sm p-3">
+      <table class="table table-hover align-middle caption-top mb-0">
+        <caption class="fw-semibold text-dark">Weekly service performance &amp; no-show rates (Last 7 days)</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">Total tickets</th>
+            <th scope="col">No-shows</th>
+            <th scope="col">No-show %</th>
+            <th scope="col">Priority requests</th>
+            <th scope="col">Total copies</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in persona_services %}
+            <tr>
+              <td>{{ p.service }}</td>
+              <td>{{ p.total_tickets }}</td>
+              <td>{{ p.no_shows }}</td>
+              <td>{{ p.no_show_rate }}%</td>
+              <td>{{ p.priority_requests }}</td>
+              <td>{{ p.total_copies }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="6" class="text-center text-muted py-4">
+                No service activity in the last 7 days yet.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 {% endblock %}

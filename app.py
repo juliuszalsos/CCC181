@@ -218,7 +218,14 @@ def staff_redirect():
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    queue = waiting_list(service_id)
+    stmt = (
+        db.select(Ticket)
+        .where(Ticket.status.in_(ACTIVE_STATUSES))
+        .order_by(Ticket.is_priority.desc(), Ticket.created_at, Ticket.id)
+    )
+    if service_id:
+        stmt = stmt.where(Ticket.service_id == service_id)
+    queue = db.session.scalars(stmt).all()
     return render_template(
         "staff.html", queue=queue, services=all_services(), selected=service_id
     )

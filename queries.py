@@ -91,8 +91,12 @@ def daily_summary():
             day,
             COUNT(*) AS joined,
             COUNT(*) FILTER (WHERE status = 'served') AS served,
-            COUNT(*) FILTER (WHERE status = 'no-show') AS no_shows,
-            COUNT(*) FILTER (WHERE status = 'left') AS left_queue
+            COUNT(*) FILTER (WHERE status = 'no-show') AS no_show,
+            COUNT(*) FILTER (WHERE status = 'left') AS left_queue,
+            ROUND(
+                100.0 * COUNT(*) FILTER (WHERE status = 'served') / NULLIF(COUNT(*), 0),
+                1
+            ) AS served_pct
         FROM recent
         GROUP BY day
         ORDER BY day DESC
@@ -101,20 +105,19 @@ def daily_summary():
 
 
 def services_today():
-    """All PSA services with today's ticket count, including services with zero tickets."""
+    """All PSA services with today's ticket count and average wait, including zero-ticket services."""
     sql = text("""
         SELECT
             s.id,
-            s.name AS service,
-            COUNT(t.id) AS total_today,
-            COUNT(t.id) FILTER (WHERE t.status = 'waiting') AS waiting_now,
-            COUNT(t.id) FILTER (WHERE t.status = 'served') AS served_today
+            s.name AS name,
+            COUNT(t.id) AS tickets,
+            AVG(t.called_at - t.created_at) FILTER (WHERE t.called_at IS NOT NULL) AS avg_wait
         FROM services s
         LEFT JOIN tickets t
             ON t.service_id = s.id
             AND (t.created_at AT TIME ZONE 'Asia/Manila')::date = (now() AT TIME ZONE 'Asia/Manila')::date
         GROUP BY s.id, s.name
-        ORDER BY total_today DESC, s.name
+        ORDER BY tickets DESC, s.name
     """)
     return db.session.execute(sql).mappings().all()
 
@@ -123,12 +126,12 @@ def hourly_today():
     """Hourly arrival volume today in Philippine time."""
     sql = text("""
         SELECT
-            EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Manila')::int AS hour,
-            COUNT(*) AS joined
+            EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Manila')::int AS hour_of_day,
+            COUNT(*) AS tickets
         FROM tickets
         WHERE (created_at AT TIME ZONE 'Asia/Manila')::date = (now() AT TIME ZONE 'Asia/Manila')::date
-        GROUP BY hour
-        ORDER BY hour
+        GROUP BY hour_of_day
+        ORDER BY hour_of_day
     """)
     return db.session.execute(sql).mappings().all()
 

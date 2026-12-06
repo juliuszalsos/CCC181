@@ -149,7 +149,12 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"PSA Postman Test Service\",\n  \"avg_minutes\": 6\n}"
+          "raw": "{\n  \"name\": \"PSA Test Service {{$timestamp}}\",\n  \"avg_minutes\": 6,\n  \"active\": true\n}",
+          "options": {
+            "raw": {
+              "language": "text"
+            }
+          }
         },
         "url": {
           "raw": "{{base_url}}/api/v1/services",
@@ -431,7 +436,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/api/v1/tickets",
+          "raw": "{{base_url}}/api/v1/tickets?status=invalid",
           "host": [
             "{{base_url}}"
           ],
@@ -439,6 +444,12 @@
             "api",
             "v1",
             "tickets"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "invalid"
+            }
           ]
         }
       },
