@@ -6,7 +6,7 @@ then open http://127.0.0.1:5000
 """
 import os
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
@@ -14,7 +14,17 @@ from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from api import api
 from models import Service, Ticket, User, db
+from queries import (
+    call_next as call_next_ticket,
+    daily_summary,
+    hourly_today,
+    queue_position,
+    services_today,
+    waiting_list,
+    weekly_service_persona_report,
+)
 
 load_dotenv()
 
@@ -25,6 +35,8 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 
 db.init_app(app)
 migrate = Migrate(app, db)
+
+app.register_blueprint(api)
 
 # Philippine Timezone (UTC+8)
 PH_TIME = timezone(timedelta(hours=8))
@@ -127,11 +139,12 @@ def index():
         mine=mine,
         my_ahead=my_ahead,
     )
-    
+
 
 @app.get("/join")
 def join_form():
     return render_template("join.html", services=active_services(), form={}, errors={})
+
 
 @app.post("/join")
 def join():
@@ -207,8 +220,8 @@ def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
     stmt = (
         db.select(Ticket)
-        .where(Ticket.status.in_(["waiting", "called"]))
-        .order_by(Ticket.created_at)
+        .where(Ticket.status.in_(ACTIVE_STATUSES))
+        .order_by(Ticket.is_priority.desc(), Ticket.created_at, Ticket.id)
     )
     if service_id:
         stmt = stmt.where(Ticket.service_id == service_id)
@@ -219,30 +232,15 @@ def staff_dashboard():
 
 
 # 9a. Call Next Button
-@app.post("/staff/call-next")
-def staff_call_next():
+@app.post("/staff/call-next", endpoint="staff_call_next")
+def call_next():
     service_id = request.form.get("service_id", type=int)
-    stmt = (
-        db.select(Ticket)
-        .filter_by(status="waiting")
-        .order_by(Ticket.created_at)
-        .limit(1)
-    )
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    next_ticket = db.session.scalar(stmt)
-
-    if next_ticket:
-        next_ticket.status = "called"
-        next_ticket.called_at = func.now()
-        db.session.commit()
-        flash(
-            f"Ticket #{next_ticket.id} called. Send them to Counter {STAFF_COUNTER}.",
-            "success",
-        )
+    t = call_next_ticket(service_id) if service_id else None
+    if t is None:
+        flash("No one is waiting for that service.", "info")
     else:
-        flash("No one is waiting.", "info")
-    return staff_redirect()
+        flash(f"Ticket #{t.id} called. Send them to Counter {STAFF_COUNTER}.", "success")
+    return redirect(url_for("staff_dashboard", service_id=service_id))
 
 
 # 9a. Staff Ticket Status Action
@@ -335,14 +333,7 @@ def service_delete(service_id):
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead_tickets = db.session.scalars(
-        db.select(Ticket)
-        .where(
-            Ticket.status == "waiting",
-            Ticket.id < t.id,
-        )
-        .order_by(Ticket.id)
-    ).all()
+    position, in_line = queue_position(t.id)
     now_serving = db.session.scalar(
         db.select(Ticket)
         .filter_by(status="called")
@@ -352,16 +343,18 @@ def ticket(ticket_id):
         "ticket.html",
         ticket=t,
         service=t.service,
-        ahead=len(ahead_tickets),
-        ahead_tickets=ahead_tickets,
+        position=position,
+        in_line=in_line,
         now_serving=now_serving,
         active_ticket_id=t.id,
     )
-    
+
+
 # 8b. My place JSON Route
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(t.id)
     now_serving = db.session.scalar(
         db.select(Ticket)
         .filter_by(status="called")
@@ -369,9 +362,12 @@ def ticket_status(ticket_id):
     )
     return {
         "status": t.status,
-        "ahead": people_ahead(t),
+        "position": position,
+        "in_line": in_line,
         "now_serving": f"A-{now_serving.id:03d}" if now_serving else None,
     }
+
+
 # 9b. Soft Delete: Leaving the Queue
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
@@ -385,3 +381,31 @@ def leave(ticket_id):
         return redirect(url_for("join_form"))
     flash("That ticket is no longer in the queue.", "warning")
     return redirect(url_for("ticket", ticket_id=ticket_id))
+
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        hourly=hourly_today(),
+        persona_services=weekly_service_persona_report(),
+    )
+
+
+@app.cli.command("seed")
+def seed_db():
+    """Seed initial PSA Iligan City services."""
+    services = [
+        ("Birth Certificate", 5),
+        ("Marriage Certificate", 5),
+        ("Death Certificate", 5),
+        ("CENOMAR", 5),
+        ("PhilSys / National ID", 10),
+    ]
+    for name, avg in services:
+        if not db.session.scalar(db.select(Service).filter_by(name=name)):
+            db.session.add(Service(name=name, avg_minutes=avg, active=True))
+    db.session.commit()
+    print("Database seeded.")
