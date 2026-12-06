@@ -1,119 +1,156 @@
-"""SQL queries for the queue, written with text() and named parameters."""
-from sqlalchemy import text
+from sqlalchemy import func, text
 
-from models import db, Ticket
-
-WAITING_LIST = text("""
-    SELECT t.id,
-           u.name  AS person,
-           s.name  AS service,
-           t.status,
-           t.created_at,
-           t.created_at < now() - (
-               SELECT AVG(called_at - created_at)
-               FROM tickets
-               WHERE called_at IS NOT NULL
-           ) AS waiting_long
-    FROM tickets t
-    JOIN users u    ON u.id = t.user_id
-    JOIN services s ON s.id = t.service_id
-    WHERE t.status IN ('waiting', 'called')
-      AND (CAST(:service_id AS integer) IS NULL OR t.service_id = :service_id)
-    ORDER BY t.created_at, t.id
-""")
+from models import Service, Ticket, User, db
 
 
 def waiting_list(service_id=None):
-    return db.session.execute(WAITING_LIST, {"service_id": service_id}).mappings().all()
-
-
-POSITION = text("""
-    WITH line AS (
-        SELECT id,
-               ROW_NUMBER() OVER (PARTITION BY service_id ORDER BY created_at, id) AS position,
-               COUNT(*)     OVER (PARTITION BY service_id)                         AS in_line
-        FROM tickets
-        WHERE status = 'waiting'
-    )
-    SELECT position, in_line FROM line WHERE id = :ticket_id
-""")
-
-
-def queue_position(ticket_id):
-    """Return (position, in_line) for a waiting ticket, or (None, None) if it is not waiting."""
-    row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
-    return (row.position, row.in_line) if row else (None, None)
-
-
-DAILY_SUMMARY = text("""
-    WITH daily AS (
-        SELECT (created_at AT TIME ZONE 'Asia/Manila')::date AS day,
-               COUNT(*)                                     AS joined,
-               COUNT(*) FILTER (WHERE status = 'served')    AS served,
-               COUNT(*) FILTER (WHERE status = 'no-show')   AS no_show,
-               COUNT(*) FILTER (WHERE status = 'left')      AS left_queue
-        FROM tickets
-        GROUP BY 1
-    )
-    SELECT day, joined, served, no_show, left_queue,
-           ROUND(100.0 * served / joined, 1) AS served_pct
-    FROM daily
-    ORDER BY day DESC
-    LIMIT 7
-""")
-
-
-def daily_summary():
-    return db.session.execute(DAILY_SUMMARY).mappings().all()
-
-
-SERVICES_TODAY = text("""
-    SELECT s.name,
-           COUNT(t.id) AS tickets,
-           AVG(t.called_at - t.created_at) AS avg_wait
-    FROM services s
-    LEFT JOIN tickets t
-           ON t.service_id = s.id
-          AND (t.created_at AT TIME ZONE 'Asia/Manila')::date
-              = (now() AT TIME ZONE 'Asia/Manila')::date
-    GROUP BY s.name
-    ORDER BY tickets DESC, s.name
-""")
-
-
-def services_today():
-    return db.session.execute(SERVICES_TODAY).mappings().all()
-
-HOURLY_TODAY = text("""
-    SELECT EXTRACT(HOUR FROM (created_at AT TIME ZONE 'Asia/Manila'))::int AS hour_of_day,
-           COUNT(*) AS tickets
-    FROM tickets
-    WHERE (created_at AT TIME ZONE 'Asia/Manila')::date
-          = (now() AT TIME ZONE 'Asia/Manila')::date
-    GROUP BY 1
-    ORDER BY hour_of_day
-""")
-
-
-def hourly_today():
-    return db.session.execute(HOURLY_TODAY).mappings().all()
-
-def call_next(service_id=None):
-    """Call the oldest waiting ticket (optionally filtered by service). Two staff can never get the same one."""
+    """Return waiting tickets with applicant name and requested PSA service."""
     stmt = (
-        db.select(Ticket)
-        .filter_by(status="waiting")
-        .order_by(Ticket.created_at, Ticket.id)
-        .limit(1)
-        .with_for_update(skip_locked=True)
+        db.select(
+            Ticket.id,
+            Ticket.created_at,
+            Ticket.is_priority,
+            Ticket.copies_requested,
+            User.name.label("applicant_name"),
+            Service.name.label("service_name"),
+            Service.id.label("service_id"),
+        )
+        .join(User, Ticket.user_id == User.id)
+        .join(Service, Ticket.service_id == Service.id)
+        .where(Ticket.status == "waiting")
+        .order_by(Ticket.is_priority.desc(), Ticket.created_at, Ticket.id)
     )
     if service_id:
         stmt = stmt.where(Ticket.service_id == service_id)
+    return db.session.execute(stmt).mappings().all()
 
-    t = db.session.scalars(stmt).first()
-    if t is None:
+
+def queue_position(ticket_id):
+    """Return (position, in_line) for a waiting ticket using window functions."""
+    t = db.session.get(Ticket, ticket_id)
+    if t is None or t.status != "waiting":
+        in_line = (
+            db.session.scalar(
+                db.select(func.count())
+                .select_from(Ticket)
+                .where(Ticket.status == "waiting", Ticket.service_id == t.service_id)
+            )
+            if t
+            else 0
+        )
+        return None, in_line or 0
+
+    sql = text("""
+        WITH ranked AS (
+            SELECT
+                id,
+                ROW_NUMBER() OVER (
+                    ORDER BY is_priority DESC, created_at, id
+                ) AS pos,
+                COUNT(*) OVER () AS in_line
+            FROM tickets
+            WHERE status = 'waiting' AND service_id = :sid
+        )
+        SELECT pos, in_line FROM ranked WHERE id = :tid
+    """)
+    row = db.session.execute(sql, {"sid": t.service_id, "tid": ticket_id}).first()
+    return (row.pos, row.in_line) if row else (None, 0)
+
+
+def call_next(service_id):
+    """Atomically claim and call the next waiting ticket for a service."""
+    sql = text("""
+        SELECT id
+        FROM tickets
+        WHERE status = 'waiting' AND service_id = :sid
+        ORDER BY is_priority DESC, created_at, id
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+    """)
+    next_id = db.session.scalar(sql, {"sid": service_id})
+    if next_id is None:
         return None
+    t = db.session.get(Ticket, next_id)
     t.status = "called"
-    t.called_at = db.func.now()
+    t.called_at = func.now()
     db.session.commit()
     return t
+
+
+def daily_summary():
+    """Daily counts of joined, served, no-show, and left tickets (last 7 days)."""
+    sql = text("""
+        WITH recent AS (
+            SELECT
+                (created_at AT TIME ZONE 'Asia/Manila')::date AS day,
+                status
+            FROM tickets
+            WHERE created_at >= (now() AT TIME ZONE 'Asia/Manila')::date - INTERVAL '6 days'
+        )
+        SELECT
+            day,
+            COUNT(*) AS joined,
+            COUNT(*) FILTER (WHERE status = 'served') AS served,
+            COUNT(*) FILTER (WHERE status = 'no-show') AS no_shows,
+            COUNT(*) FILTER (WHERE status = 'left') AS left_queue
+        FROM recent
+        GROUP BY day
+        ORDER BY day DESC
+    """)
+    return db.session.execute(sql).mappings().all()
+
+
+def services_today():
+    """All PSA services with today's ticket count, including services with zero tickets."""
+    sql = text("""
+        SELECT
+            s.id,
+            s.name AS service,
+            COUNT(t.id) AS total_today,
+            COUNT(t.id) FILTER (WHERE t.status = 'waiting') AS waiting_now,
+            COUNT(t.id) FILTER (WHERE t.status = 'served') AS served_today
+        FROM services s
+        LEFT JOIN tickets t
+            ON t.service_id = s.id
+            AND (t.created_at AT TIME ZONE 'Asia/Manila')::date = (now() AT TIME ZONE 'Asia/Manila')::date
+        GROUP BY s.id, s.name
+        ORDER BY total_today DESC, s.name
+    """)
+    return db.session.execute(sql).mappings().all()
+
+
+def hourly_today():
+    """Hourly arrival volume today in Philippine time."""
+    sql = text("""
+        SELECT
+            EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Manila')::int AS hour,
+            COUNT(*) AS joined
+        FROM tickets
+        WHERE (created_at AT TIME ZONE 'Asia/Manila')::date = (now() AT TIME ZONE 'Asia/Manila')::date
+        GROUP BY hour
+        ORDER BY hour
+    """)
+    return db.session.execute(sql).mappings().all()
+
+
+def weekly_service_persona_report():
+    """Which PSA services had the highest no-show rate or priority requests this week?"""
+    sql = text("""
+        SELECT
+            s.name AS service,
+            COUNT(t.id) AS total_tickets,
+            COUNT(*) FILTER (WHERE t.status = 'no-show') AS no_shows,
+            ROUND(
+                100.0 * COUNT(*) FILTER (WHERE t.status = 'no-show') / COUNT(t.id),
+                1
+            ) AS no_show_rate,
+            COUNT(*) FILTER (WHERE t.is_priority) AS priority_requests,
+            COALESCE(SUM(t.copies_requested), 0) AS total_copies
+        FROM services s
+        JOIN tickets t ON t.service_id = s.id
+        WHERE t.created_at >= (now() AT TIME ZONE 'Asia/Manila')::date - INTERVAL '7 days'
+        GROUP BY s.id, s.name
+        HAVING COUNT(t.id) > 0
+        ORDER BY no_show_rate DESC, priority_requests DESC, s.name
+    """)
+    return db.session.execute(sql).mappings().all()
