@@ -7,7 +7,7 @@
 * **Student ID:** 2024-1945
 * **Section:** CCC181 - CS3B
 * **Date:** December 6, 2026
-* **Pull Request:** https://github.com/juliuszalsos/CCC181/tree/feature/week6-api
+* **Pull Request:** https://github.com/juliuszalsos/CCC181/pull/7
 
 ---
 

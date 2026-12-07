@@ -33,7 +33,7 @@
 
         <!-- Applicant / Staff Navigation -->
         {% set current_ticket_id = (ticket.id if ticket is defined and ticket else None) or active_ticket_id or session.get('ticket_id') %}
-        {% set is_staff_page = request.endpoint in ['staff_dashboard', 'services_list'] %}
+        {% set is_staff_page = request.endpoint in ['staff_dashboard', 'services_list', 'staff_reports'] %}
         <nav class="primary-nav" aria-label="Primary">
           <a href="{{ url_for('join_form') }}"
              class="nav-pill {% if request.endpoint in ['join_form', 'join'] %}is-active{% endif %}">
@@ -41,10 +41,14 @@
           </a>
 
           {% if is_staff_page %}
-            <a href="{{ url_for('staff_dashboard') }}" class="nav-pill is-active">
+            <a href="{{ url_for('staff_dashboard') }}"
+               class="nav-pill {% if request.endpoint == 'staff_dashboard' %}is-active{% endif %}">
               Manage queue
             </a>
-          {% elif current_ticket_id %}
+          <a href="{{ url_for('staff_reports') }}"
+               class="nav-pill {% if request.endpoint == 'staff_reports' %}is-active{% endif %}">
+              Reports
+            </a>
             <a href="{{ url_for('ticket', ticket_id=current_ticket_id) }}"
                class="nav-pill {% if request.endpoint == 'ticket' %}is-active{% endif %}">
               My place
