@@ -44,6 +44,9 @@ Staff pages (`/staff`, `/staff/services`, `/staff/reports`) and the `/api/v1` AP
 - The public ticket page shows only the ticket number, service, status and position, never email addresses or other people's details.
 
 **Staff**
+
+Open the staff side from the "Staff access" link in the footer. On staff pages the top bar shows **Manage queue** and **Reports**.
+
 - **Manage queue** (`/staff`): active tickets with priority tickets first, a filter by service, a "Call next" button, Serve and No-show buttons on the called ticket, and Delete for a ticket created by mistake.
 - **Manage services** (`/staff/services`): add, rename and change the average minutes of a service, or turn it off to hide it from the join form. A service that has tickets cannot be deleted.
 - **Reports** (`/staff/reports`): daily summary for the last 7 days, today's tickets and average wait by service, hourly arrivals today, and this week's no-show and priority rates by service.
