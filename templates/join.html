@@ -1,86 +1,54 @@
 {% extends "base.html" %}
-
 {% block title %}Join the queue · QueuExpress{% endblock %}
-
 {% block content %}
 {% set vals = form if form is defined else request.form %}
 <div class="join-split-grid">
-  <!-- Left Column: Title & Value Prop -->
   <div class="join-intro">
     <h1 class="page-heading">Join the queue</h1>
-    <p class="page-subcopy">
-      Join in under 30 seconds. No account needed.
-    </p>
+    <p class="page-subcopy">Join in under 30 seconds. No account needed.</p>
   </div>
-
-  <!-- Right Column: Form -->
   <div class="join-form-col">
     <p class="required-note">Full name, email and service are required.</p>
-
-    <form method="post" action="{{ url_for('join') }}" class="queue-form" novalidate>
-      <!-- Full Name -->
+    <form method="post" action="{{ url_for('join') }}" id="join-form" class="queue-form" novalidate>
       <div class="form-group">
         <label for="name" class="form-label">Full name *</label>
-        <input
-          type="text"
-          id="name"
-          name="name"
-          class="form-control {% if errors and errors.get('name') %}is-invalid{% endif %}"
-          placeholder="e.g. James Marthurin"
-          value="{{ vals.get('name', '') }}"
-          required
-          autocomplete="name"
-        >
-        {% if errors and errors.get('name') %}
-          <p class="field-error" role="alert">{{ errors['name'] }}</p>
-        {% endif %}
+        <input type="text" id="name" name="name" class="form-control {% if errors and errors.get('name') %}is-invalid{% endif %}" placeholder="e.g. James Marthurin" value="{{ vals.get('name', '') }}" maxlength="80" required autocomplete="name">
+        {% if errors and errors.get('name') %}<p class="field-error" role="alert">{{ errors['name'] }}</p>{% endif %}
       </div>
-
-      <!-- Email -->
       <div class="form-group">
         <label for="email" class="form-label">Email *</label>
-        <input
-          type="email"
-          id="email"
-          name="email"
-          class="form-control {% if errors and errors.get('email') %}is-invalid{% endif %}"
-          placeholder="e.g. james@example.com"
-          value="{{ vals.get('email', '') }}"
-          required
-          autocomplete="email"
-        >
-        {% if errors and errors.get('email') %}
-          <p class="field-error" role="alert">{{ errors['email'] }}</p>
-        {% endif %}
+        <input type="email" id="email" name="email" class="form-control {% if errors and errors.get('email') %}is-invalid{% endif %}" placeholder="e.g. james@example.com" value="{{ vals.get('email', '') }}" maxlength="120" required autocomplete="email">
+        {% if errors and errors.get('email') %}<p class="field-error" role="alert">{{ errors['email'] }}</p>{% endif %}
         <p class="field-hint">Use a valid email address. Not shown on your ticket view.</p>
       </div>
-
-      <!-- Service -->
       <div class="form-group">
         <label for="service_id" class="form-label">Service *</label>
-        <select
-          id="service_id"
-          name="service_id"
-          class="form-control {% if errors and errors.get('service_id') %}is-invalid{% endif %}"
-          required
-        >
-          <option value="" disabled {% if not vals.get('service_id') %}selected{% endif %}>
-            Choose a service
-          </option>
+        <select id="service_id" name="service_id" class="form-control {% if errors and errors.get('service_id') %}is-invalid{% endif %}" required>
+          <option value="" disabled {% if not vals.get('service_id') %}selected{% endif %}>Choose a service</option>
           {% for service in services %}
-            <option value="{{ service.id }}"
-              {% if (vals.get('service_id')|string) == (service.id|string) %}selected{% endif %}>
-              {{ service.name }}
-            </option>
+            <option value="{{ service.id }}" {% if (vals.get('service_id')|string) == (service.id|string) %}selected{% endif %}>{{ service.name }}</option>
           {% endfor %}
         </select>
-        {% if errors and errors.get('service_id') %}
-          <p class="field-error" role="alert">{{ errors['service_id'] }}</p>
-        {% endif %}
+        {% if errors and errors.get('service_id') %}<p class="field-error" role="alert">{{ errors['service_id'] }}</p>{% endif %}
         <p class="field-hint">Select the document or application you need.</p>
       </div>
-
-      <!-- Submit -->
+      <div class="form-group">
+        <div class="form-check">
+          <input type="checkbox" id="is_priority" name="is_priority" class="form-check-input" {% if vals.get('is_priority') == 'on' %}checked{% endif %}>
+          <label for="is_priority" class="form-check-label">Request priority lane</label>
+        </div>
+        <p class="field-hint">For senior citizens, persons with disabilities (PWD), and pregnant applicants.</p>
+      </div>
+      <div class="form-group">
+        <label for="copies_requested" class="form-label">Number of copies *</label>
+        <select id="copies_requested" name="copies_requested" class="form-control {% if errors and errors.get('copies_requested') %}is-invalid{% endif %}" required>
+          {% for count in range(1, 6) %}
+            <option value="{{ count }}" {% if (vals.get('copies_requested', 1)|string) == (count|string) %}selected{% endif %}>{{ count }} {{ 'copy' if count == 1 else 'copies' }}</option>
+          {% endfor %}
+        </select>
+        {% if errors and errors.get('copies_requested') %}<p class="field-error" role="alert">{{ errors['copies_requested'] }}</p>{% endif %}
+        <p class="field-hint">Select the number of document copies. For National ID applications, leave this at 1.</p>
+      </div>
       <div class="form-actions">
         <button type="submit" class="btn-primary-full">Join queue</button>
         <p class="next-step-hint">Next: your ticket number, people ahead and estimated wait.</p>

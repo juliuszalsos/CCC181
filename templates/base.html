@@ -10,7 +10,6 @@
 <body class="{% if high_contrast %}high-contrast{% endif %}">
   <div class="app-shell">
     <main class="main-card">
-      <!-- Top Header -->
       <header class="site-header">
         <div class="header-top-row">
           <div>
@@ -18,8 +17,6 @@
             <p class="office-title">Philippine Statistics Authority</p>
             <p class="office-meta">Iligan City office &middot; Mon&ndash;Fri, 8 AM&ndash;5 PM</p>
           </div>
-
-          <!-- Language Selector Pill (NFR-02) -->
           <div class="lang-picker">
             <label for="lang-select" class="sr-only">Language</label>
             <select id="lang-select" class="lang-pill" aria-label="Select language">
@@ -30,51 +27,27 @@
             </select>
           </div>
         </div>
-
-        <!-- Applicant / Staff Navigation -->
         {% set current_ticket_id = (ticket.id if ticket is defined and ticket else None) or active_ticket_id or session.get('ticket_id') %}
         {% set is_staff_page = request.endpoint in ['staff_dashboard', 'services_list', 'staff_reports'] %}
         <nav class="primary-nav" aria-label="Primary">
-          <a href="{{ url_for('join_form') }}"
-             class="nav-pill {% if request.endpoint in ['join_form', 'join'] %}is-active{% endif %}">
-            Join queue
-          </a>
-
+          <a href="{{ url_for('join_form') }}" class="nav-pill {% if request.endpoint in ['join_form', 'join'] %}is-active{% endif %}">Join queue</a>
           {% if is_staff_page %}
-            <a href="{{ url_for('staff_dashboard') }}"
-               class="nav-pill {% if request.endpoint == 'staff_dashboard' %}is-active{% endif %}">
-              Manage queue
-            </a>
-            <a href="{{ url_for('staff_reports') }}"
-               class="nav-pill {% if request.endpoint == 'staff_reports' %}is-active{% endif %}">
-              Reports
-            </a>
+            <a href="{{ url_for('staff_dashboard') }}" class="nav-pill {% if request.endpoint == 'staff_dashboard' %}is-active{% endif %}">Manage queue</a>
+            <a href="{{ url_for('staff_reports') }}" class="nav-pill {% if request.endpoint == 'staff_reports' %}is-active{% endif %}">Reports</a>
           {% else %}
-            <a href="{{ url_for('my_place') }}"
-               class="nav-pill {% if request.endpoint in ['my_place', 'ticket'] %}is-active{% endif %}">
-              My place
-            </a>
-            <a href="{{ url_for('find_form') }}"
-               class="nav-pill {% if request.endpoint in ['find_form', 'find_ticket'] %}is-active{% endif %}">
-              Find ticket
-            </a>
+            <a href="{{ url_for('my_place') }}" class="nav-pill {% if request.endpoint in ['my_place', 'ticket'] %}is-active{% endif %}">My place</a>
+            <a href="{{ url_for('find_form') }}" class="nav-pill {% if request.endpoint in ['find_form', 'find_ticket'] %}is-active{% endif %}">Find ticket</a>
           {% endif %}
         </nav>
       </header>
-
-      <!-- Page Body -->
-      <section class="card-body">
-        {% block content %}{% endblock %}
-      </section>
-
-      <!-- Subtle Course Footer -->
+      <section class="card-body">{% block content %}{% endblock %}</section>
       <footer class="card-footer">
         <span>CCC181 &bull; Git, GitHub &amp; Flask Foundations</span>
         <a href="{{ url_for('staff_dashboard') }}" class="footer-staff-link">Staff access</a>
       </footer>
     </main>
   </div>
-
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

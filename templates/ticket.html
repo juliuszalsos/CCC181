@@ -1,190 +1,86 @@
 {% extends "base.html" %}
-
 {% block title %}Ticket {{ "A-%03d"|format(ticket.id) }} · QueuExpress{% endblock %}
-
 {% block content %}
 <div class="dashboard-wrapper">
   <h1 class="page-heading">My place in line</h1>
-
-  <!-- Status Banner -->
   {% if ticket.status == 'waiting' %}
-    <div id="top-status-banner" class="status-banner status-banner--success" role="status">
-      <span aria-hidden="true">&#10003;</span>
-      <span>You're in the queue.</span>
-    </div>
+    <div id="top-status-banner" class="status-banner status-banner--success" role="status"><span aria-hidden="true">&#10003;</span><span>You're in the queue.</span></div>
   {% elif ticket.status == 'called' %}
-    <div id="top-status-banner" class="status-banner status-banner--called" role="alert">
-      <span aria-hidden="true">&#9733;</span>
-      <span>Called &mdash; go to Counter {{ counter_number or '3' }} now.</span>
-    </div>
+    <div id="top-status-banner" class="status-banner status-banner--called" role="alert"><span aria-hidden="true">&#9733;</span><span>Called &mdash; go to Counter {{ counter_number or '3' }} now.</span></div>
   {% elif ticket.status == 'served' %}
-    <div id="top-status-banner" class="status-banner status-banner--neutral" role="status">
-      <span>You have been served. Thank you!</span>
-    </div>
+    <div id="top-status-banner" class="status-banner status-banner--neutral" role="status"><span>You have been served. Thank you!</span></div>
   {% else %}
-    <div id="top-status-banner" class="status-banner status-banner--neutral" role="status">
-      <span>You left the queue.</span>
-    </div>
+    <div id="top-status-banner" class="status-banner status-banner--neutral" role="status"><span>You left the queue.</span></div>
   {% endif %}
-
-  <!-- Main Two-Column Ticket Grid -->
   <div class="ticket-dashboard-grid">
-    <!-- Left Column: Primary Ticket Card (No name/email shown per NFR-04) -->
     <section class="ticket-main-card" aria-label="Your queue ticket">
       <p class="eyebrow-label">YOUR TICKET NUMBER</p>
-      <div class="ticket-hero-number">
-        {{ "A-%03d"|format(ticket.id) }}
-      </div>
-
-      <!-- Mutually Exclusive Status Pill -->
+      <div class="ticket-hero-number">{{ "A-%03d"|format(ticket.id) }}</div>
       <div class="status-pill-row">
-        {% if ticket.status == 'waiting' %}
-          <span class="status-pill status-pill--waiting" id="status-badge">
-            <span class="dot"></span> Waiting
-          </span>
-        {% elif ticket.status == 'called' %}
-          <span class="status-pill status-pill--called" id="status-badge">
-            <span class="dot"></span> Called &mdash; go to Counter {{ counter_number or '3' }} now
-          </span>
-        {% else %}
-          <span class="status-pill status-pill--inactive" id="status-badge">
-            {{ ticket.status|capitalize }}
-          </span>
-        {% endif %}
+        {% if ticket.status == 'waiting' %}<span class="status-pill status-pill--waiting" id="status-badge"><span class="dot"></span> Waiting</span>
+        {% elif ticket.status == 'called' %}<span class="status-pill status-pill--called" id="status-badge"><span class="dot"></span> Called &mdash; go to Counter {{ counter_number or '3' }} now</span>
+        {% else %}<span class="status-pill status-pill--inactive" id="status-badge">{{ ticket.status|capitalize }}</span>{% endif %}
       </div>
-
-      <!-- Service -->
-      <div class="ticket-service-block">
-        <p class="eyebrow-label">SERVICE</p>
-        <p class="ticket-service-name">{{ service.name }}</p>
-      </div>
-
-      <!-- Metrics Split: Approximate Wait & Position in Line -->
+      <div class="ticket-service-block"><p class="eyebrow-label">SERVICE</p><p class="ticket-service-name">{{ service.name }}</p></div>
       {% set ahead = (position - 1) if position else 0 %}
       <div id="ahead-block" class="ticket-metrics-row" {% if ticket.status != 'waiting' %}hidden{% endif %}>
-        <div class="metric-block">
-          <p class="metric-primary">
-            &approx; <span id="wait-minutes">{{ ahead * service.avg_minutes }}</span> min
-          </p>
-          <p class="metric-caption">Approximate wait</p>
-        </div>
-
-        <div class="metric-block">
-          <p class="eyebrow-label">POSITION IN LINE</p>
-          <p class="metric-highlight-blue" id="position-display">
-            {% if position and in_line %}
-              {{ position }} of {{ in_line }}
-            {% else %}
-              &mdash;
-            {% endif %}
-          </p>
-        </div>
+        <div class="metric-block"><p class="metric-primary">&approx; <span id="wait-minutes">{{ ahead * service.avg_minutes }}</span> min</p><p class="metric-caption">Approximate wait</p></div>
+        <div class="metric-block"><p class="eyebrow-label">POSITION IN LINE</p><p class="metric-highlight-blue" id="position-display">{% if position and in_line %}{{ position }} of {{ in_line }}{% else %}&mdash;{% endif %}</p></div>
       </div>
-
-      <!-- Live Queue Place Box -->
       <div class="ahead-list-box" id="ahead-list-box" {% if ticket.status != 'waiting' %}hidden{% endif %}>
-        {% if position == 1 %}
-          You're next! ({{ position }} of {{ in_line }} in {{ service.name }})
-        {% elif position and in_line %}
-          You are number {{ position }} of {{ in_line }} in {{ service.name }}.
-        {% else %}
-          Ahead of you: None (you are next in line)
-        {% endif %}
+        {% if position == 1 %}You're next! ({{ position }} of {{ in_line }} in {{ service.name }})
+        {% elif position and in_line %}You are number {{ position }} of {{ in_line }} in {{ service.name }}.
+        {% else %}Ahead of you: None (you are next in line){% endif %}
       </div>
     </section>
-
-    <!-- Right Column: Now Serving, Auto-Refresh & Leave Controls -->
     <aside class="ticket-side-column">
-      <!-- Now Serving Card -->
       <div class="side-card">
         <p class="eyebrow-label">NOW SERVING</p>
-        <p class="now-serving-number" id="now-serving-code">
-          {% if now_serving is defined and now_serving %}
-            {{ "A-%03d"|format(now_serving.id) }}
-          {% elif ticket.status == 'called' %}
-            {{ "A-%03d"|format(ticket.id) }}
-          {% else %}
-            &mdash;
-          {% endif %}
-        </p>
+        <p class="now-serving-number" id="now-serving-code">{% if now_serving is defined and now_serving %}{{ "A-%03d"|format(now_serving.id) }}{% elif ticket.status == 'called' %}{{ "A-%03d"|format(ticket.id) }}{% else %}&mdash;{% endif %}</p>
         <p class="now-serving-counter">Counter {{ counter_number or '3' }}</p>
       </div>
-
-      <!-- Auto-Updates & Manual Refresh Card (NFR-03) -->
       <div class="side-card">
-        <p class="auto-update-title">
-          <span class="live-dot" aria-hidden="true"></span>
-          Automatic updates on
-        </p>
-        <p class="last-checked-text">
-          Last checked: <span id="last-checked-time">Just now</span>
-        </p>
-        <button type="button" id="refresh-status-btn" class="btn-outline-primary">
-          Refresh status
-        </button>
+        <p class="auto-update-title"><span class="live-dot" aria-hidden="true"></span> Automatic updates on</p>
+        <p class="last-checked-text">Last checked: <span id="last-checked-time">Just now</span></p>
+        <button type="button" id="refresh-status-btn" class="btn-outline-primary">Refresh status</button>
       </div>
-
-      <!-- Leave Queue Action (FR-03) -->
       {% if ticket.status in ('waiting', 'called') %}
-      <div id="leave-footer" class="leave-action-block">
-        <button type="button" id="open-leave-modal-btn" class="btn-outline-neutral">
-          Leave the queue
-        </button>
-        <p class="leave-helper-text">You'll be asked to confirm before leaving.</p>
-      </div>
+      <div id="leave-footer" class="leave-action-block"><button type="button" id="open-leave-modal-btn" class="btn-outline-neutral">Leave the queue</button><p class="leave-helper-text">You'll be asked to confirm before leaving.</p></div>
       {% endif %}
     </aside>
   </div>
 </div>
-
-<!-- FR-03 Confirmation Dialog ("Leave this queue?") -->
 <dialog id="leave-queue-dialog" class="confirm-dialog" aria-labelledby="leave-dialog-title">
   <div class="confirm-dialog-body">
     <h2 id="leave-dialog-title" class="dialog-heading">Leave this queue?</h2>
-    <p class="dialog-copy">
-      Your ticket <strong>{{ "A-%03d"|format(ticket.id) }}</strong> will be cancelled and removed from active tickets. You will need a new ticket to rejoin.
-    </p>
+    <p class="dialog-copy">Your ticket <strong>{{ "A-%03d"|format(ticket.id) }}</strong> will be cancelled and removed from active tickets. You will need a new ticket to rejoin.</p>
     <div class="dialog-actions">
-      <button type="button" id="stay-in-queue-btn" class="btn-outline-neutral">
-        Stay in queue
-      </button>
-      <form method="post" action="{{ url_for('leave', ticket_id=ticket.id) }}">
-        <button type="submit" class="btn-danger-solid">
-          Leave queue
-        </button>
-      </form>
+      <button type="button" id="stay-in-queue-btn" class="btn-outline-neutral">Stay in queue</button>
+      <form method="post" action="{{ url_for('leave', ticket_id=ticket.id) }}"><button type="submit" class="btn-danger-solid">Leave queue</button></form>
     </div>
   </div>
 </dialog>
 {% endblock %}
-
 {% block scripts %}
 <script>
   const statusUrl = "{{ url_for('ticket_status', ticket_id=ticket.id) }}";
   const avgMinutes = {{ service.avg_minutes }};
   const serviceName = {{ service.name|tojson }};
   const counterNumber = "{{ counter_number or '3' }}";
-
   function updateLastChecked() {
     const el = document.getElementById("last-checked-time");
-    if (el) {
-      el.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    }
+    if (el) el.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
-
   let timer;
-
   async function refreshStatus() {
     try {
       const res = await fetch(statusUrl);
       if (!res.ok) return;
       const data = await res.json();
-
       const badge = document.getElementById("status-badge");
       const banner = document.getElementById("top-status-banner");
       const aheadBlock = document.getElementById("ahead-block");
       const aheadListBox = document.getElementById("ahead-list-box");
-
       if (data.status === "waiting") {
         badge.className = "status-pill status-pill--waiting";
         badge.innerHTML = '<span class="dot"></span> Waiting';
@@ -199,47 +95,29 @@
         badge.className = "status-pill status-pill--inactive";
         badge.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
         banner.className = "status-banner status-banner--neutral";
-        banner.innerHTML = data.status === "served"
-          ? "<span>You have been served. Thank you!</span>"
-          : "<span>You left the queue.</span>";
+        banner.innerHTML = data.status === "served" ? "<span>You have been served. Thank you!</span>" : "<span>You left the queue.</span>";
       }
-
       if (data.position && data.in_line) {
         const ahead = Math.max(0, data.position - 1);
         document.getElementById("position-display").textContent = `${data.position} of ${data.in_line}`;
         document.getElementById("wait-minutes").textContent = ahead * avgMinutes;
-        aheadListBox.textContent = data.position === 1
-          ? `You're next! (${data.position} of ${data.in_line} in ${serviceName})`
-          : `You are number ${data.position} of ${data.in_line} in ${serviceName}.`;
+        aheadListBox.textContent = data.position === 1 ? `You're next! (${data.position} of ${data.in_line} in ${serviceName})` : `You are number ${data.position} of ${data.in_line} in ${serviceName}.`;
       }
-
-      if (data.now_serving) {
-        document.getElementById("now-serving-code").textContent = data.now_serving;
-      }
-
+      document.getElementById("now-serving-code").textContent = data.now_serving || "—";
       aheadBlock.hidden = data.status !== "waiting";
       aheadListBox.hidden = data.status !== "waiting";
-
       if (data.status !== "waiting" && data.status !== "called") {
         const footer = document.getElementById("leave-footer");
         if (footer) footer.hidden = true;
         clearInterval(timer);
       }
-    } catch (err) {
-      console.warn("Could not refresh status", err);
-    } finally {
-      updateLastChecked();
-    }
+    } catch (err) { console.warn("Could not refresh status", err); }
+    finally { updateLastChecked(); }
   }
-
   document.addEventListener("DOMContentLoaded", () => {
     updateLastChecked();
-
     const refreshBtn = document.getElementById("refresh-status-btn");
-    if (refreshBtn) {
-      refreshBtn.addEventListener("click", refreshStatus);
-    }
-
+    if (refreshBtn) refreshBtn.addEventListener("click", refreshStatus);
     const dialog = document.getElementById("leave-queue-dialog");
     const openBtn = document.getElementById("open-leave-modal-btn");
     const stayBtn = document.getElementById("stay-in-queue-btn");
@@ -248,7 +126,6 @@
       stayBtn.addEventListener("click", () => dialog.close());
     }
   });
-
   timer = setInterval(refreshStatus, 10000);
 </script>
 {% endblock %}
